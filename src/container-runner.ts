@@ -545,6 +545,19 @@ async function buildContainerArgs(
   }
   log.info('OneCLI gateway applied', { containerName });
 
+  // Host-side MCP servers (http transport reached via host.docker.internal) must
+  // bypass the OneCLI proxy the block above just injected. The gateway brokers
+  // credentialed calls to registered upstreams; a proxied request to one of our
+  // own host-side MCP endpoints simply fails to connect, and a transport that
+  // can't connect registers zero tools — silently, with no spawn-time error.
+  // NO_PROXY is matched against the request's destination host, so exempting
+  // host.docker.internal does not affect reaching the proxy itself (which also
+  // listens on host.docker.internal, port 10255). Pushed after
+  // applyContainerConfig so it wins on duplicate -e keys.
+  const contributedNoProxy = providerContribution.env?.NO_PROXY;
+  const noProxy = contributedNoProxy ? `${contributedNoProxy},host.docker.internal` : 'host.docker.internal';
+  args.push('-e', `NO_PROXY=${noProxy}`, '-e', `no_proxy=${noProxy}`);
+
   // Override entrypoint: run v2 entry point directly via Bun (no tsc, no stdin).
   args.push('--entrypoint', 'bash');
 
